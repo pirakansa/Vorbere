@@ -150,6 +150,7 @@ Notes:
 - `output_digest` is invalid when extraction resolves to multiple files.
 - Legacy fields `digest` and `artifact_digest` are not supported in `version: 1`.
 - `rename` and `mode` apply to single-output cases.
+- An explicit `mode` also updates an existing regular file in a single-output rule when its content is unchanged. A permission-only update reports `updated` and leaves the file content and backups untouched. Replacing the contents of an existing file requires write access and preserves its permissions. Run `sync` again with the same content to apply the requested mode. On Windows, only the owner write bit controls whether the output is read-only.
 - For multi-output extraction, `mode` is ignored.
 - `symlink` remains unsupported.
 

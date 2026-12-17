@@ -55,7 +55,7 @@ func applySingleOutput(targetPath string, file *processedFile, rule FileRule, op
 	if modeValue == "" && file.mode != 0 {
 		modeValue = fmt.Sprintf("%04o", uint32(file.mode.Perm()))
 	}
-	return applyRule(targetPath, file.content, modeValue, opts)
+	return applyRule(targetPath, file.content, modeValue, strings.TrimSpace(rule.Mode) != "", opts)
 }
 
 func applyMultiOutput(targetRoot string, entries []archiveEntry, rule FileRule, opts SyncOptions) (string, error) {
@@ -229,7 +229,7 @@ func applyArchiveEntries(targetRoot string, entries []archiveEntry, opts SyncOpt
 		if entry.mode != 0 {
 			modeValue = fmt.Sprintf("%04o", uint32(entry.mode))
 		}
-		outcome, err := applyRule(targetPath, entry.body, modeValue, opts)
+		outcome, err := applyRule(targetPath, entry.body, modeValue, false, opts)
 		if err != nil {
 			return "", err
 		}

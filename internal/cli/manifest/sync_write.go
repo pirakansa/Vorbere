@@ -4,13 +4,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
 	"github.com/pirakansa/vorbere/internal/cli/shared"
 )
 
-func applyRule(targetPath string, incoming []byte, fileMode string, opts SyncOptions) (string, error) {
+func applyRule(targetPath string, incoming []byte, fileMode string, enforceMode bool, opts SyncOptions) (string, error) {
 	current, err := os.ReadFile(targetPath)
 	exists := err == nil
 	if err != nil && !os.IsNotExist(err) {
@@ -19,6 +20,13 @@ func applyRule(targetPath string, incoming []byte, fileMode string, opts SyncOpt
 
 	incomingHash := shared.SHA256Hex(incoming)
 	if exists && shared.SHA256Hex(current) == incomingHash {
+		if enforceMode {
+			perm, err := resolveOutputMode(fileMode)
+			if err != nil {
+				return "", err
+			}
+			return syncExistingMode(targetPath, perm, opts.DryRun)
+		}
 		return outcomeUnchanged, nil
 	}
 
@@ -56,6 +64,30 @@ func writeTarget(path string, incoming, current []byte, existed bool, fileMode, 
 		return outcomeUpdated, nil
 	}
 	return outcomeCreated, nil
+}
+
+func syncExistingMode(path string, perm os.FileMode, dryRun bool) (string, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return outcomeUnchanged, nil
+	}
+	mask := os.ModePerm
+	if runtime.GOOS == "windows" {
+		// Windows uses only the owner write bit to represent read-only files.
+		mask = 0o200
+	}
+	if info.Mode()&mask == perm&mask {
+		return outcomeUnchanged, nil
+	}
+	if !dryRun {
+		if err := os.Chmod(path, perm.Perm()); err != nil {
+			return "", err
+		}
+	}
+	return outcomeUpdated, nil
 }
 
 func resolveOutputMode(value string) (os.FileMode, error) {
