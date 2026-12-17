@@ -150,9 +150,15 @@ Notes:
 - `output_digest` is invalid when extraction resolves to multiple files.
 - Legacy fields `digest` and `artifact_digest` are not supported in `version: 1`.
 - `rename` and `mode` apply to single-output cases.
-- An explicit `mode` also updates an existing regular file in a single-output rule when its content is unchanged. A permission-only update reports `updated` and leaves the file content and backups untouched. Replacing the contents of an existing file requires write access and preserves its permissions. Run `sync` again with the same content to apply the requested mode. On Windows, only the owner write bit controls whether the output is read-only.
+- An explicit `mode` also updates an existing regular file in a single-output rule when its content is unchanged. A permission-only update reports `updated` and leaves the file content and backups untouched. When replacing the contents of an existing regular file, sync applies the explicit mode or preserves the existing ordinary permission bits. New files remain subject to the process umask on platforms that support it. On Windows, only the owner write bit controls whether the output is read-only.
 - For multi-output extraction, `mode` is ignored.
 - `symlink` remains unsupported.
+
+## Output replacement
+
+Sync stages complete output files beside the destination and renames them into place. Rename provides atomic visibility per file on Unix. On Windows, rename behavior depends on the filesystem and can fail when a destination is open or read-only. Sync rejects a changed output whose final path is a symbolic link or another non-regular file.
+
+Replacement requires permission to modify the destination directory and creates a new file. Existing hard links still refer to the previous file. The replacement does not copy ownership, special permission bits, or access control lists.
 
 ## `extract` behavior
 

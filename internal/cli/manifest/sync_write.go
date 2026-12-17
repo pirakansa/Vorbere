@@ -13,6 +13,21 @@ import (
 )
 
 func applyRule(targetPath string, incoming []byte, fileMode string, enforceMode bool, opts SyncOptions) (string, error) {
+	entry, err := os.Lstat(targetPath)
+	if err != nil && !os.IsNotExist(err) {
+		return "", err
+	}
+	isLink := entry != nil && entry.Mode()&os.ModeSymlink != 0
+	if isLink {
+		referent, err := os.Stat(targetPath)
+		if err != nil {
+			return "", fmt.Errorf("cannot inspect symbolic link output %q: %w", targetPath, err)
+		}
+		entry = referent
+	}
+	if entry != nil && !entry.Mode().IsRegular() {
+		return "", fmt.Errorf("output %q is not a regular file", targetPath)
+	}
 	current, currentMode, err := readTarget(targetPath)
 	exists := err == nil
 	if err != nil && !os.IsNotExist(err) {
@@ -31,12 +46,10 @@ func applyRule(targetPath string, incoming []byte, fileMode string, enforceMode 
 		return outcomeUnchanged, nil
 	}
 
-	backup := shared.BackupTimestamp
-	if opts.Overwrite {
-		backup = shared.BackupNone
+	if isLink {
+		return "", fmt.Errorf("cannot replace symbolic link output %q", targetPath)
 	}
-
-	return writeTarget(targetPath, incoming, current, currentMode, exists, fileMode, backup, opts)
+	return writeTarget(targetPath, incoming, current, currentMode, exists, fileMode, enforceMode, opts)
 }
 
 func readTarget(path string) ([]byte, os.FileMode, error) {
@@ -50,36 +63,68 @@ func readTarget(path string) ([]byte, os.FileMode, error) {
 	if err != nil {
 		return nil, 0, err
 	}
+	if !info.Mode().IsRegular() {
+		return nil, 0, fmt.Errorf("output %q is not a regular file", path)
+	}
 	content, err := io.ReadAll(file)
 	return content, info.Mode(), err
 }
 
-func writeTarget(path string, incoming, current []byte, currentMode os.FileMode, existed bool, fileMode, backup string, opts SyncOptions) (string, error) {
-	if opts.DryRun {
-		if existed {
-			return outcomeUpdated, nil
-		}
-		return outcomeCreated, nil
-	}
-	if existed {
-		if err := shared.BackupFile(path, current, currentMode, backup, opts.Now()); err != nil {
-			return "", err
-		}
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return "", err
-	}
+func writeTarget(path string, incoming, current []byte, currentMode os.FileMode, existed bool, fileMode string, enforceMode bool, opts SyncOptions) (string, error) {
 	perm, err := resolveOutputMode(fileMode)
 	if err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(path, incoming, perm); err != nil {
+	outcome := outcomeCreated
+	if existed {
+		outcome = outcomeUpdated
+		if !enforceMode {
+			perm = currentMode
+		}
+	}
+	if opts.DryRun {
+		return outcome, nil
+	}
+	parent := filepath.Dir(path)
+	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return "", err
 	}
-	if existed {
-		return outcomeUpdated, nil
+	stagingDir, err := os.MkdirTemp(parent, ".vorbere-output-*")
+	if err != nil {
+		return "", err
 	}
-	return outcomeCreated, nil
+	defer os.RemoveAll(stagingDir)
+
+	stagedPath := filepath.Join(stagingDir, "output")
+	if err := stageOutput(stagedPath, incoming, perm.Perm(), existed); err != nil {
+		return "", err
+	}
+	if existed && !opts.Overwrite {
+		if err := shared.BackupFile(path, current, currentMode, shared.BackupTimestamp, opts.Now()); err != nil {
+			return "", err
+		}
+	}
+	if err := os.Rename(stagedPath, path); err != nil {
+		return "", err
+	}
+	return outcome, nil
+}
+
+func stageOutput(path string, content []byte, perm os.FileMode, setExactMode bool) error {
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	if _, err := file.Write(content); err != nil {
+		return err
+	}
+	if setExactMode {
+		if err := file.Chmod(perm); err != nil {
+			return err
+		}
+	}
+	return file.Close()
 }
 
 func syncExistingMode(path string, perm os.FileMode, dryRun bool) (string, error) {
