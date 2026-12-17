@@ -39,6 +39,16 @@ Behavior:
 - Resolves and runs `depends_on` first.
 - Fails on undefined task.
 
+### `vorbere validate`
+
+Check the manifest and report the first configuration error with exit code `2`.
+A successful check prints `Manifest is valid.`
+
+- Checks a single YAML document, manifest fields, references to top-level `vars`, and task dependencies.
+- Checks sync rule configuration, HTTP(S) source URL syntax, applicable octal file permissions, and digest syntax and length.
+- Detects identical destination paths for raw and zstd outputs after lexical path normalization. Archive contents, filesystem aliases, and case-insensitive path equivalence are outside this check.
+- Reads or fetches the configuration selected by `--config` using the normal header expansion rules. Missing shell environment variables in `out_dir` still expand to empty strings. Validation does not execute commands, fetch sync artifacts, verify downloaded bytes, or write output files.
+
 ### `vorbere sync`
 
 Sync files from `repositories` in `vorbere.yaml`.

@@ -31,6 +31,8 @@ vorbere sync
 vorbere run ci
 ```
 
+Use [`vorbere validate`](docs/specifications/cli-reference.md#vorbere-validate) to check a manifest before running tasks or syncing files.
+
 For repository auth headers, prefer environment variables in `vorbere.yaml`:
 
 ```yaml

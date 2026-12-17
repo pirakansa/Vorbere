@@ -30,6 +30,7 @@ func NewRootCmd(version string) *cobra.Command {
 
 	cmd.AddCommand(newRunCmd(ctx))
 	cmd.AddCommand(newSyncCmd(ctx))
+	cmd.AddCommand(newValidateCmd(ctx))
 	cmd.AddCommand(newTasksCmd(ctx))
 	cmd.AddCommand(newInitCmd())
 	cmd.AddCommand(newVersionCmd(version))
@@ -54,8 +55,12 @@ func mapExitCode(err error) int {
 }
 
 func loadTaskAndRoot(configPath string) (*manifest.TaskConfig, string, error) {
+	return loadTaskAndRootWith(configPath, manifest.LoadTaskConfig)
+}
+
+func loadTaskAndRootWith(configPath string, load func(string) (*manifest.TaskConfig, error)) (*manifest.TaskConfig, string, error) {
 	if manifest.IsRemoteConfigLocation(configPath) {
-		taskCfg, err := manifest.LoadTaskConfig(configPath)
+		taskCfg, err := load(configPath)
 		if err != nil {
 			return nil, "", newExitCodeError(shared.ExitConfigError, err)
 		}
@@ -70,7 +75,7 @@ func loadTaskAndRoot(configPath string) (*manifest.TaskConfig, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	taskCfg, err := manifest.LoadTaskConfig(abs)
+	taskCfg, err := load(abs)
 	if err != nil {
 		return nil, "", newExitCodeError(shared.ExitConfigError, err)
 	}

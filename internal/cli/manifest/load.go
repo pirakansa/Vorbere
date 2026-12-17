@@ -2,6 +2,7 @@ package manifest
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +13,15 @@ import (
 )
 
 func LoadTaskConfig(path string) (*TaskConfig, error) {
+	return loadTaskConfig(path, false)
+}
+
+// LoadTaskConfigForValidation requires a single YAML document.
+func LoadTaskConfigForValidation(path string) (*TaskConfig, error) {
+	return loadTaskConfig(path, true)
+}
+
+func loadTaskConfig(path string, singleDocument bool) (*TaskConfig, error) {
 	content, err := readConfig(path)
 	if err != nil {
 		return nil, err
@@ -22,6 +32,15 @@ func LoadTaskConfig(path string) (*TaskConfig, error) {
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&cfg); err != nil {
 		return nil, err
+	}
+	if singleDocument {
+		var extra yaml.Node
+		switch err := decoder.Decode(&extra); {
+		case err == nil:
+			return nil, errors.New("configuration must contain exactly one YAML document")
+		case !errors.Is(err, io.EOF):
+			return nil, err
+		}
 	}
 	pkgmanifest.NormalizeTaskConfig(&cfg)
 	if err := pkgmanifest.ExpandTaskConfigTemplates(&cfg); err != nil {
@@ -57,15 +76,20 @@ func readConfig(path string) ([]byte, error) {
 func readRemoteConfig(location string) ([]byte, error) {
 	req, err := http.NewRequest(http.MethodGet, location, nil)
 	if err != nil {
-		return nil, err
+		return nil, errors.New("load config failed: invalid remote URL")
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return nil, err
+		// Transport errors can include the request or redirect URL, including credentials.
+		return nil, errors.New("load config failed: remote request failed")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("load config failed: %s status=%d", location, resp.StatusCode)
+		return nil, fmt.Errorf("load config failed: status=%d", resp.StatusCode)
 	}
-	return io.ReadAll(resp.Body)
+	content, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, errors.New("load config failed: reading remote response failed")
+	}
+	return content, nil
 }
