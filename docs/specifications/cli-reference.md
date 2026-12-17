@@ -29,7 +29,7 @@ Behavior:
 
 List task names from `vorbere.yaml`.
 
-### `vorbere run <task> [-- args...]`
+### `vorbere run <task> [--dry-run] [-- args...]`
 
 Run one task from `vorbere.yaml`.
 
@@ -38,6 +38,9 @@ Behavior:
 - Executes task commands via `bash -lc`.
 - Resolves and runs `depends_on` first.
 - Fails on undefined task.
+- `--dry-run` prints command-bearing task names in dependency order without starting any commands. Shared dependencies appear once, and task groups without a command are omitted.
+- The plan omits command text, environment values, and task arguments. Arguments after `--` are treated as task arguments, so put `--dry-run` before `--`.
+- A dry run resolves only the requested task and its dependencies. Errors in that graph prevent the plan from being printed. The manifest is still loaded using the usual `--config` rules.
 
 ### `vorbere validate`
 
