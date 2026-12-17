@@ -1,7 +1,6 @@
 package commands
 
 import (
-	"errors"
 	"fmt"
 	"io"
 
@@ -27,7 +26,7 @@ func newRunCmd(ctx *appContext) *cobra.Command {
 				taskArgs = args[1:]
 			}
 			if _, ok := taskCfg.Tasks[taskName]; !ok {
-				return newExitCodeError(shared.ExitTaskUndefined, errors.New("task is not defined"))
+				return newExitCodeError(shared.ExitTaskUndefined, taskNotDefined(taskName, taskrun.ListTaskNames(taskCfg), cmd.Flags().Changed("config")))
 			}
 			if dryRun {
 				plan, err := taskrun.PlanTask(taskCfg, taskName)

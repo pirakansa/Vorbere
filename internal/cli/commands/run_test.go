@@ -55,7 +55,7 @@ func TestRunDryRunRejectsInvalidGraph(t *testing.T) {
 	}{
 		{"missing", "undefined task", shared.ExitTaskFailed},
 		{"cycle", "dependency cycle", shared.ExitTaskFailed},
-		{"unknown", "task is not defined", shared.ExitTaskUndefined},
+		{"unknown", `task "unknown" is not defined`, shared.ExitTaskUndefined},
 	} {
 		t.Run(tc.task, func(t *testing.T) {
 			output, err := executeRun(t, path, "--dry-run", tc.task)
@@ -97,4 +97,15 @@ func executeRun(t *testing.T, path string, args ...string) (string, error) {
 	cmd.SetArgs(append([]string{"--config", path, "run"}, args...))
 	err := cmd.Execute()
 	return output.String(), err
+}
+
+func TestRunUndefinedRequestedTask(t *testing.T) {
+	path := writeRunConfig(t, "tasks:\n  build:\n    run: 'echo built'\n")
+	for _, args := range [][]string{{"biuld"}, {"biuld", "--dry-run"}} {
+		output, err := executeRun(t, path, args...)
+		const want = "task \"biuld\" is not defined.\nDid you mean \"build\"?\nRun `vorbere tasks list` to list available tasks using the same --config value."
+		if err == nil || err.Error() != want || mapExitCode(err) != shared.ExitTaskUndefined || output != "" {
+			t.Fatalf("args = %v, output = %q, err = %v", args, output, err)
+		}
+	}
 }
