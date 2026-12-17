@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pirakansa/vorbere/internal/cli/manifest"
 	"github.com/pirakansa/vorbere/internal/cli/shared"
 )
 
@@ -51,7 +52,7 @@ func TestInitCommandCreatesFilesAndFailsOnSecondRun(t *testing.T) {
 	}
 }
 
-func TestInitTemplateContainsRepositories(t *testing.T) {
+func TestInitTemplateValidatesWithoutActiveRepositories(t *testing.T) {
 	temp := t.TempDir()
 	oldwd, err := os.Getwd()
 	if err != nil {
@@ -68,12 +69,32 @@ func TestInitTemplateContainsRepositories(t *testing.T) {
 		t.Fatalf("init failed: %v", err)
 	}
 
-	b, err := os.ReadFile(filepath.Join(temp, "vorbere.yaml"))
+	configPath := filepath.Join(temp, "vorbere.yaml")
+	b, err := os.ReadFile(configPath)
 	if err != nil {
 		t.Fatalf("vorbere.yaml missing: %v", err)
 	}
-	if !containsAll(string(b), []string{"version: 1", "setup:", "check:", "depends_on: [setup, check, test, build]", "repositories:", "file_name:"}) {
+	if !containsAll(string(b), []string{"version: 1", "setup:", "check:", "depends_on: [setup, check, test, build]", "# repositories:", "#       - file_name:"}) {
 		t.Fatalf("unexpected template content:\n%s", string(b))
+	}
+
+	cfg, err := manifest.LoadTaskConfig(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Repositories) != 0 {
+		t.Fatalf("expected no active repositories, got %d", len(cfg.Repositories))
+	}
+
+	root := NewRootCmd("test")
+	var output bytes.Buffer
+	root.SetOut(&output)
+	root.SetArgs([]string{"validate"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("generated manifest is invalid: %v", err)
+	}
+	if got := output.String(); got != "Manifest is valid.\n" {
+		t.Fatalf("unexpected validation output %q", got)
 	}
 }
 

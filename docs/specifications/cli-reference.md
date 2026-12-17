@@ -24,6 +24,7 @@ Behavior:
 
 - Fails if target files already exist.
 - Creates only `vorbere.yaml` (single-file manifest).
+- Includes placeholder tasks and a commented repository example. Sync has no active file rules until you configure a repository.
 
 ### `vorbere tasks list`
 

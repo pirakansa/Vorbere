@@ -55,13 +55,13 @@ tasks:
     desc: build artifacts
   ci:
     depends_on: [setup, check, test, build]
-repositories:
-  - _comment: example repository
-    url: https://example.com/
-    files:
-      - file_name: path/to/file
-        out_dir: .
-        rename: file
-        mode: "0644"
+# To enable sync, uncomment this example and set your repository URL and file name.
+# repositories:
+#   - url: https://example.com/
+#     files:
+#       - file_name: path/to/file
+#         out_dir: .
+#         rename: file
+#         mode: "0644"
 `
 }

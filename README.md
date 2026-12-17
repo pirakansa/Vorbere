@@ -27,11 +27,13 @@ curl -fsSL https://raw.githubusercontent.com/pirakansa/vorbere/main/install.sh |
 
 ```bash
 vorbere init
-vorbere sync
+vorbere validate
 vorbere run ci
 ```
 
-Use [`vorbere validate`](docs/specifications/cli-reference.md#vorbere-validate) to check a manifest before running tasks or syncing files.
+The generated `ci` task runs placeholder `echo` commands. Replace them with your project's commands and use [`vorbere validate`](docs/specifications/cli-reference.md#vorbere-validate) to check your changes.
+
+To sync files, uncomment the example `repositories` block in `vorbere.yaml`, set the repository URL and file name, then run `vorbere sync`.
 
 For repository auth headers, prefer environment variables in `vorbere.yaml`:
 
