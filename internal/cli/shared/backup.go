@@ -16,18 +16,14 @@ func BackupFile(path string, content []byte, mode os.FileMode, strategy string, 
 	if strategy != BackupTimestamp {
 		return nil
 	}
-	ts := now.Format("20060102150405")
-	backupPath := fmt.Sprintf("%s.%s.bak", path, ts)
-	temporary, err := os.CreateTemp(filepath.Dir(backupPath), ".vorbere-backup-*")
+	base := fmt.Sprintf("%s.%s", path, now.Format("20060102150405"))
+	temporary, err := os.CreateTemp(filepath.Dir(path), ".vorbere-backup-*")
 	if err != nil {
 		return err
 	}
-	published := false
 	defer func() {
 		temporary.Close()
-		if !published {
-			os.Remove(temporary.Name())
-		}
+		os.Remove(temporary.Name())
 	}()
 
 	if _, err := temporary.Write(content); err != nil {
@@ -39,9 +35,43 @@ func BackupFile(path string, content []byte, mode os.FileMode, strategy string, 
 	if err := temporary.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(temporary.Name(), backupPath); err != nil {
+	backupPath := base + ".bak"
+	for suffix := 1; ; suffix++ {
+		err := publishBackup(temporary.Name(), backupPath, content, mode.Perm())
+		if !os.IsExist(err) {
+			return err
+		}
+		// A directory at the backup path is a configuration error.
+		if info, statErr := os.Lstat(backupPath); statErr == nil && info.IsDir() {
+			return err
+		}
+		backupPath = fmt.Sprintf("%s.%d.bak", base, suffix)
+	}
+}
+
+// writeExclusiveBackup is used when the filesystem cannot publish the staged file
+// without replacing an existing name.
+func writeExclusiveBackup(path string, content []byte, mode os.FileMode) error {
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
 		return err
 	}
-	published = true
+	complete := false
+	defer func() {
+		file.Close()
+		if !complete {
+			os.Remove(path)
+		}
+	}()
+	if _, err := file.Write(content); err != nil {
+		return err
+	}
+	if err := file.Chmod(mode); err != nil {
+		return err
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	complete = true
 	return nil
 }

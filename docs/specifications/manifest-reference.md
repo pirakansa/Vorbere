@@ -176,6 +176,8 @@ When backup is active, existing destination is copied before overwrite:
 
 `<path>.<YYYYMMDDHHMMSS>.bak`
 
+If a file occupies that name, sync tries numbered names such as `<path>.<YYYYMMDDHHMMSS>.1.bak`. Existing backups are preserved even when multiple sync processes create backups in the same second. When the filesystem cannot publish the staged backup through a hard link, sync may write directly to a new backup opened for exclusive creation. That name is visible during the write, and an interruption can leave an incomplete backup.
+
 ## Examples
 
 ### zstd decode with both digest checks
