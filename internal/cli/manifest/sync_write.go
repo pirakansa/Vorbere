@@ -2,6 +2,7 @@ package manifest
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -12,7 +13,7 @@ import (
 )
 
 func applyRule(targetPath string, incoming []byte, fileMode string, enforceMode bool, opts SyncOptions) (string, error) {
-	current, err := os.ReadFile(targetPath)
+	current, currentMode, err := readTarget(targetPath)
 	exists := err == nil
 	if err != nil && !os.IsNotExist(err) {
 		return "", err
@@ -35,10 +36,25 @@ func applyRule(targetPath string, incoming []byte, fileMode string, enforceMode 
 		backup = shared.BackupNone
 	}
 
-	return writeTarget(targetPath, incoming, current, exists, fileMode, backup, opts)
+	return writeTarget(targetPath, incoming, current, currentMode, exists, fileMode, backup, opts)
 }
 
-func writeTarget(path string, incoming, current []byte, existed bool, fileMode, backup string, opts SyncOptions) (string, error) {
+func readTarget(path string) ([]byte, os.FileMode, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer file.Close()
+
+	info, err := file.Stat()
+	if err != nil {
+		return nil, 0, err
+	}
+	content, err := io.ReadAll(file)
+	return content, info.Mode(), err
+}
+
+func writeTarget(path string, incoming, current []byte, currentMode os.FileMode, existed bool, fileMode, backup string, opts SyncOptions) (string, error) {
 	if opts.DryRun {
 		if existed {
 			return outcomeUpdated, nil
@@ -46,7 +62,7 @@ func writeTarget(path string, incoming, current []byte, existed bool, fileMode, 
 		return outcomeCreated, nil
 	}
 	if existed {
-		if err := shared.BackupFile(path, current, backup, opts.Now()); err != nil {
+		if err := shared.BackupFile(path, current, currentMode, backup, opts.Now()); err != nil {
 			return "", err
 		}
 	}

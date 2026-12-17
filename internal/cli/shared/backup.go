@@ -12,14 +12,36 @@ const (
 	BackupTimestamp = "timestamp"
 )
 
-func BackupFile(path string, content []byte, strategy string, now time.Time) error {
+func BackupFile(path string, content []byte, mode os.FileMode, strategy string, now time.Time) error {
 	if strategy != BackupTimestamp {
 		return nil
 	}
 	ts := now.Format("20060102150405")
 	backupPath := fmt.Sprintf("%s.%s.bak", path, ts)
-	if err := os.MkdirAll(filepath.Dir(backupPath), 0o755); err != nil {
+	temporary, err := os.CreateTemp(filepath.Dir(backupPath), ".vorbere-backup-*")
+	if err != nil {
 		return err
 	}
-	return os.WriteFile(backupPath, content, 0o644)
+	published := false
+	defer func() {
+		temporary.Close()
+		if !published {
+			os.Remove(temporary.Name())
+		}
+	}()
+
+	if _, err := temporary.Write(content); err != nil {
+		return err
+	}
+	if err := temporary.Chmod(mode.Perm()); err != nil {
+		return err
+	}
+	if err := temporary.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(temporary.Name(), backupPath); err != nil {
+		return err
+	}
+	published = true
+	return nil
 }

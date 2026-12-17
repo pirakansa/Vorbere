@@ -162,7 +162,7 @@ Notes:
 
 ## Backup behavior
 
-Default behavior keeps a timestamp backup before replacing existing files.
+Default behavior keeps a timestamp backup before replacing existing files. Backups preserve the original file's ordinary permission bits as supported by the platform. Backup creation does not copy ownership, special permission bits, or access control lists.
 
 `--overwrite` disables backup creation and overwrites directly.
 
