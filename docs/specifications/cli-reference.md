@@ -37,7 +37,7 @@ Behavior:
 
 - Executes task commands via `bash -lc`.
 - Resolves and runs `depends_on` first.
-- Fails on undefined task.
+- An undefined requested task exits with code `4`. The error names the task, suggests a correction when there is exactly one close match, and points to `vorbere tasks list`.
 - `--dry-run` prints command-bearing task names in dependency order without starting any commands. Shared dependencies appear once, and task groups without a command are omitted.
 - The plan omits command text, environment values, and task arguments. Arguments after `--` are treated as task arguments, so put `--dry-run` before `--`.
 - A dry run resolves only the requested task and its dependencies. Errors in that graph prevent the plan from being printed. The manifest is still loaded using the usual `--config` rules.
