@@ -2,6 +2,7 @@ package manifest
 
 import (
 	"errors"
+	"fmt"
 	"path/filepath"
 	"time"
 )
@@ -17,6 +18,7 @@ type SyncOptions struct {
 	RootDir   string
 	Overwrite bool
 	DryRun    bool
+	Locked    bool
 	Now       func() time.Time
 	OnFile    func(SyncFileProgress)
 }
@@ -47,18 +49,35 @@ func Sync(cfg *SyncConfig, opts SyncOptions) (*SyncResult, error) {
 		return nil, err
 	}
 
+	fetch := download
+	var lock *artifactLock
+	if opts.Locked {
+		var err error
+		lock, err = readLock(cfg, opts.RootDir)
+		if err != nil {
+			return nil, fmt.Errorf("load %s: %w", LockFilename, err)
+		}
+		fetch = downloadForLock
+	}
+
 	rules := cfg.Files
 
 	res := &SyncResult{}
 	total := len(rules)
 	for index, rule := range rules {
 		src := cfg.Sources[rule.Source]
-		artifact, err := download(src)
+		artifact, err := fetch(src)
 		if err != nil {
 			return nil, err
 		}
 		if err := verifyChecksum(artifact, rule.DownloadChecksum); err != nil {
 			return nil, err
+		}
+
+		if lock != nil {
+			if err := verifyLockedArtifact(lock, index, artifact); err != nil {
+				return nil, err
+			}
 		}
 
 		target := resolveTargetPath(opts.RootDir, rule.Path)
