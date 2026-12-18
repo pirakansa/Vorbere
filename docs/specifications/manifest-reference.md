@@ -178,6 +178,14 @@ When backup is active, existing destination is copied before overwrite:
 
 If a file occupies that name, sync tries numbered names such as `<path>.<YYYYMMDDHHMMSS>.1.bak`. Existing backups are preserved even when multiple sync processes create backups in the same second. When the filesystem cannot publish the staged backup through a hard link, sync may write directly to a new backup opened for exclusive creation. That name is visible during the write, and an interruption can leave an incomplete backup.
 
+## Artifact lock
+
+`vorbere lock` records downloaded artifact bytes before decoding or extraction. Both the lock command and locked sync also verify any configured `download_digest`. Locked sync still enforces `output_digest` during normal processing.
+
+The YAML lock file has a `version` of `1` and an `artifacts` sequence containing one entry per repository file in manifest order. Each entry contains `source_sha256`, the SHA-256 of the resolved artifact URL, and `sha256`, the SHA-256 of the downloaded bytes. Both values are 64 lowercase hexadecimal characters. URLs and headers are omitted. Local path, mode, and extraction settings remain governed by the manifest.
+
+Locked sync checks the version and ordered source fingerprints before downloading anything. Changing the source list or URLs requires regenerating the lock. Locking verifies that the fetched bytes match the recorded bytes. It still requires access to the artifact sources and can fail if a source changes or disappears.
+
 ## Examples
 
 ### zstd decode with both digest checks

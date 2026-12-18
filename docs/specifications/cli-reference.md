@@ -53,6 +53,12 @@ A successful check prints `Manifest is valid.`
 - Detects identical destination paths for raw and zstd outputs after lexical path normalization. Archive contents, filesystem aliases, and case-insensitive path equivalence are outside this check.
 - Reads or fetches the configuration selected by `--config` using the normal header expansion rules. Missing shell environment variables in `out_dir` still expand to empty strings. Validation does not execute commands, fetch sync artifacts, verify downloaded bytes, or write output files.
 
+### `vorbere lock`
+
+Fetch the artifacts in a local manifest and write `vorbere.lock` beside that manifest. The command verifies configured download digests before saving the lock. It does not extract artifacts or write sync outputs. Re-run it to accept intentional changes to the configured sources or their contents. If a fetch or digest check fails, the previous lock is kept.
+
+To enforce the lock, run `vorbere sync --locked`. See the [artifact lock format](manifest-reference.md#artifact-lock) for what it pins.
+
 ### `vorbere sync`
 
 Sync files from `repositories` in `vorbere.yaml`.
@@ -70,7 +76,9 @@ Flags:
 - `--dry-run`: print planned changes without writing files. Planned changes alone do not affect the exit code.
 - `--check`: print the same plan and exit with code `7` if sync would create or update any output. Use it in CI to detect differences.
 
-Both modes fetch configured artifacts and verify configured digests. Missing files, changed contents, and permission changes that sync would apply count as differences. Unmanaged files are outside the check. Configuration and sync failures retain their usual exit codes even if earlier outputs differed. When combined with `--dry-run`, `--check` still reports differences through its exit code. `--overwrite` has no effect in either read-only mode.
+- `--locked` requires a valid `vorbere.lock` beside the local manifest and verifies each downloaded artifact against it before applying that rule. It also works with `--dry-run` and `--check`. If an artifact fails verification, earlier outputs may already have been applied. Lock read and verification failures exit with code `6`. HTTP(S) configuration URLs are unsupported by `lock` and `sync --locked`.
+
+The read-only modes fetch configured artifacts and verify configured digests. Missing files, changed contents, and permission changes that sync would apply count as differences. Unmanaged files are outside the check. Configuration and sync failures retain their usual exit codes even if earlier outputs differed. When combined with `--dry-run`, `--check` still reports differences through its exit code. `--overwrite` has no effect in either read-only mode.
 
 ### `vorbere completion [bash|zsh|fish|powershell]`
 

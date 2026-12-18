@@ -13,6 +13,7 @@ type syncCommandOptions struct {
 	overwrite bool
 	dryRun    bool
 	check     bool
+	locked    bool
 }
 
 func newSyncCmd(ctx *appContext) *cobra.Command {
@@ -28,10 +29,16 @@ func newSyncCmd(ctx *appContext) *cobra.Command {
 	cmd.Flags().BoolVar(&opts.overwrite, "overwrite", false, "overwrite existing files without timestamp backup")
 	cmd.Flags().BoolVar(&opts.dryRun, "dry-run", false, "show actions without writing files")
 	cmd.Flags().BoolVar(&opts.check, "check", false, "check for sync changes without writing files")
+	cmd.Flags().BoolVar(&opts.locked, "locked", false, "verify artifacts against vorbere.lock")
 	return cmd
 }
 
 func runSyncWithOptions(ctx *appContext, opts syncCommandOptions) error {
+	if opts.locked {
+		if err := requireLocalLockConfig(ctx.configPath); err != nil {
+			return err
+		}
+	}
 	taskCfg, rootDir, err := loadTaskAndRoot(ctx.configPath)
 	if err != nil {
 		return err
@@ -45,6 +52,7 @@ func runSyncWithOptions(ctx *appContext, opts syncCommandOptions) error {
 		RootDir:   rootDir,
 		Overwrite: opts.overwrite,
 		DryRun:    opts.dryRun || opts.check,
+		Locked:    opts.locked,
 		OnFile: func(progress manifest.SyncFileProgress) {
 			fmt.Println(formatSyncProgress(progress))
 		},

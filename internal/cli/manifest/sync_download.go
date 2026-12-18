@@ -13,8 +13,19 @@ import (
 )
 
 func download(src Source) ([]byte, error) {
+	return downloadArtifact(src, false)
+}
+
+func downloadForLock(src Source) ([]byte, error) {
+	return downloadArtifact(src, true)
+}
+
+func downloadArtifact(src Source, hideURL bool) ([]byte, error) {
 	req, err := http.NewRequest(http.MethodGet, src.URL, nil)
 	if err != nil {
+		if hideURL {
+			return nil, errors.New("invalid download URL")
+		}
 		return nil, err
 	}
 	for k, v := range src.Headers {
@@ -22,6 +33,9 @@ func download(src Source) ([]byte, error) {
 	}
 	resp, err := newDownloadClient(src.Headers).Do(req)
 	if err != nil {
+		if hideURL {
+			return nil, errors.New("download request failed")
+		}
 		return nil, fmt.Errorf(
 			"download failed: %s",
 			maskHeaderValues(err.Error(), src.Headers),
@@ -29,9 +43,16 @@ func download(src Source) ([]byte, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		if hideURL {
+			return nil, fmt.Errorf("download failed: status=%d", resp.StatusCode)
+		}
 		return nil, fmt.Errorf("download failed: %s status=%d", src.URL, resp.StatusCode)
 	}
-	return io.ReadAll(resp.Body)
+	content, err := io.ReadAll(resp.Body)
+	if err != nil && hideURL {
+		return nil, errors.New("read download response failed")
+	}
+	return content, err
 }
 
 func newDownloadClient(headers map[string]string) *http.Client {

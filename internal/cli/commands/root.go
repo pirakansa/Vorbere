@@ -30,6 +30,7 @@ func NewRootCmd(version string) *cobra.Command {
 
 	cmd.AddCommand(newRunCmd(ctx))
 	cmd.AddCommand(newSyncCmd(ctx))
+	cmd.AddCommand(newLockCmd(ctx))
 	cmd.AddCommand(newValidateCmd(ctx))
 	cmd.AddCommand(newTasksCmd(ctx))
 	cmd.AddCommand(newInitCmd())

@@ -13,6 +13,9 @@ import (
 )
 
 func applyRule(targetPath string, incoming []byte, fileMode string, enforceMode bool, opts SyncOptions) (string, error) {
+	if opts.Locked && IsLockPath(opts.RootDir, targetPath) {
+		return "", fmt.Errorf("sync output cannot replace %s", LockFilename)
+	}
 	entry, err := os.Lstat(targetPath)
 	if err != nil && !os.IsNotExist(err) {
 		return "", err
