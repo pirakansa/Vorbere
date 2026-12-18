@@ -19,6 +19,8 @@ type SyncOptions struct {
 	Overwrite bool
 	DryRun    bool
 	Locked    bool
+	Cache     bool
+	Offline   bool
 	Now       func() time.Time
 	OnFile    func(SyncFileProgress)
 }
@@ -49,6 +51,10 @@ func Sync(cfg *SyncConfig, opts SyncOptions) (*SyncResult, error) {
 		return nil, err
 	}
 
+	if (opts.Cache || opts.Offline) && !opts.Locked {
+		return nil, errors.New("artifact caching requires locked sync")
+	}
+	var cache *artifactCache
 	fetch := download
 	var lock *artifactLock
 	if opts.Locked {
@@ -58,6 +64,12 @@ func Sync(cfg *SyncConfig, opts SyncOptions) (*SyncResult, error) {
 			return nil, fmt.Errorf("load %s: %w", LockFilename, err)
 		}
 		fetch = downloadForLock
+		if (opts.Cache || opts.Offline) && len(cfg.Files) > 0 {
+			cache, err = openArtifactCache(opts)
+			if err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	rules := cfg.Files
@@ -66,18 +78,9 @@ func Sync(cfg *SyncConfig, opts SyncOptions) (*SyncResult, error) {
 	total := len(rules)
 	for index, rule := range rules {
 		src := cfg.Sources[rule.Source]
-		artifact, err := fetch(src)
+		artifact, err := syncArtifact(fetch, src, rule, lock, index, cache)
 		if err != nil {
 			return nil, err
-		}
-		if err := verifyChecksum(artifact, rule.DownloadChecksum); err != nil {
-			return nil, err
-		}
-
-		if lock != nil {
-			if err := verifyLockedArtifact(lock, index, artifact); err != nil {
-				return nil, err
-			}
 		}
 
 		target := resolveTargetPath(opts.RootDir, rule.Path)
@@ -97,6 +100,25 @@ func Sync(cfg *SyncConfig, opts SyncOptions) (*SyncResult, error) {
 		}
 	}
 	return res, nil
+}
+
+func syncArtifact(fetch func(Source) ([]byte, error), src Source, rule FileRule, lock *artifactLock, index int, cache *artifactCache) ([]byte, error) {
+	if cache != nil {
+		return cache.get(src, rule, lock, index)
+	}
+	artifact, err := fetch(src)
+	if err != nil {
+		return nil, err
+	}
+	if err := verifyChecksum(artifact, rule.DownloadChecksum); err != nil {
+		return nil, err
+	}
+	if lock != nil {
+		if err := verifyLockedArtifact(lock, index, artifact); err != nil {
+			return nil, err
+		}
+	}
+	return artifact, nil
 }
 
 func resolveTargetPath(rootDir, path string) string {
