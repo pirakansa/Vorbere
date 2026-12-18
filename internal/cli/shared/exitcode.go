@@ -6,4 +6,5 @@ const (
 	ExitTaskUndefined = 4
 	ExitTaskFailed    = 5
 	ExitSyncFailed    = 6
+	ExitSyncDrift     = 7
 )

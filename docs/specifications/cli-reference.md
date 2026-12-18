@@ -67,7 +67,10 @@ Default behavior:
 Flags:
 
 - `--overwrite`: overwrite existing files without creating timestamp backups
-- `--dry-run`: print summary without writing files
+- `--dry-run`: print planned changes without writing files. Planned changes alone do not affect the exit code.
+- `--check`: print the same plan and exit with code `7` if sync would create or update any output. Use it in CI to detect differences.
+
+Both modes fetch configured artifacts and verify configured digests. Missing files, changed contents, and permission changes that sync would apply count as differences. Unmanaged files are outside the check. Configuration and sync failures retain their usual exit codes even if earlier outputs differed. When combined with `--dry-run`, `--check` still reports differences through its exit code. `--overwrite` has no effect in either read-only mode.
 
 ### `vorbere completion [bash|zsh|fish|powershell]`
 
@@ -91,4 +94,5 @@ Examples:
 - `4`: undefined task
 - `5`: task execution failed
 - `6`: sync execution failed
+- `7`: `sync --check` found outputs that would change
 - `1`: other unclassified errors
