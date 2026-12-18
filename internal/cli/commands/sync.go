@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/pirakansa/vorbere/internal/cli/manifest"
@@ -11,6 +12,7 @@ import (
 type syncCommandOptions struct {
 	overwrite bool
 	dryRun    bool
+	check     bool
 }
 
 func newSyncCmd(ctx *appContext) *cobra.Command {
@@ -25,6 +27,7 @@ func newSyncCmd(ctx *appContext) *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&opts.overwrite, "overwrite", false, "overwrite existing files without timestamp backup")
 	cmd.Flags().BoolVar(&opts.dryRun, "dry-run", false, "show actions without writing files")
+	cmd.Flags().BoolVar(&opts.check, "check", false, "check for sync changes without writing files")
 	return cmd
 }
 
@@ -41,7 +44,7 @@ func runSyncWithOptions(ctx *appContext, opts syncCommandOptions) error {
 	res, err := manifest.Sync(syncCfg, manifest.SyncOptions{
 		RootDir:   rootDir,
 		Overwrite: opts.overwrite,
-		DryRun:    opts.dryRun,
+		DryRun:    opts.dryRun || opts.check,
 		OnFile: func(progress manifest.SyncFileProgress) {
 			fmt.Println(formatSyncProgress(progress))
 		},
@@ -49,6 +52,9 @@ func runSyncWithOptions(ctx *appContext, opts syncCommandOptions) error {
 	printSyncResult(res)
 	if err != nil {
 		return newExitCodeError(shared.ExitSyncFailed, err)
+	}
+	if opts.check && (res.Created > 0 || res.Updated > 0) {
+		return newExitCodeError(shared.ExitSyncDrift, errors.New("sync would change files"))
 	}
 	return nil
 }
