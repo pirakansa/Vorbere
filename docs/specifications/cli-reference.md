@@ -76,9 +76,16 @@ Flags:
 - `--dry-run`: print planned changes without writing files. Planned changes alone do not affect the exit code.
 - `--check`: print the same plan and exit with code `7` if sync would create or update any output. Use it in CI to detect differences.
 
-- `--locked` requires a valid `vorbere.lock` beside the local manifest and verifies each downloaded artifact against it before applying that rule. It also works with `--dry-run` and `--check`. If an artifact fails verification, earlier outputs may already have been applied. Lock read and verification failures exit with code `6`. HTTP(S) configuration URLs are unsupported by `lock` and `sync --locked`.
+- `--locked` requires a valid `vorbere.lock` beside the local manifest and verifies each artifact against it before applying that rule. It also works with `--dry-run` and `--check`. If an artifact fails verification, earlier outputs may already have been applied. Lock read and verification failures exit with code `6`. HTTP(S) configuration URLs are unsupported by `lock` and `sync --locked`.
 
-The read-only modes fetch configured artifacts and verify configured digests. Missing files, changed contents, and permission changes that sync would apply count as differences. Unmanaged files are outside the check. Configuration and sync failures retain their usual exit codes even if earlier outputs differed. When combined with `--dry-run`, `--check` still reports differences through its exit code. `--overwrite` has no effect in either read-only mode.
+- `--cache` requires `--locked` and reuses previously verified artifacts. A missing or corrupt entry is downloaded and, after verification, saved during normal sync.
+- `--offline` requires `--locked` and uses only cached artifacts. It implies `--cache` and exits with code `6` if a required artifact is unavailable or corrupt.
+
+Cache entries contain downloaded bytes and are named by their locked SHA-256 under `vorbere/artifacts` in the platform's user cache directory. Both cache modes verify the locked SHA-256 and any configured download digest before using the bytes. On Unix, the cache accepts only private directories and regular files. On Windows it relies on the user cache directory's access controls. The cache can contain private artifacts and persists until removed.
+
+Run `vorbere lock` when setting up the lock file, then run `vorbere sync --locked --cache` while online to populate the cache, then `vorbere sync --locked --offline` to reuse it without network access.
+
+The read-only modes verify configured digests and never populate or repair the cache. Unless offline, they download artifacts when no cache hit is available. Missing files, changed contents, and permission changes that sync would apply count as differences. Unmanaged files are outside the check. Configuration and sync failures retain their usual exit codes even if earlier outputs differed. When combined with `--dry-run`, `--check` still reports differences through its exit code. `--overwrite` has no effect in either read-only mode.
 
 ### `vorbere completion [bash|zsh|fish|powershell]`
 

@@ -14,6 +14,8 @@ type syncCommandOptions struct {
 	dryRun    bool
 	check     bool
 	locked    bool
+	cache     bool
+	offline   bool
 }
 
 func newSyncCmd(ctx *appContext) *cobra.Command {
@@ -30,10 +32,15 @@ func newSyncCmd(ctx *appContext) *cobra.Command {
 	cmd.Flags().BoolVar(&opts.dryRun, "dry-run", false, "show actions without writing files")
 	cmd.Flags().BoolVar(&opts.check, "check", false, "check for sync changes without writing files")
 	cmd.Flags().BoolVar(&opts.locked, "locked", false, "verify artifacts against vorbere.lock")
+	cmd.Flags().BoolVar(&opts.cache, "cache", false, "reuse and store verified artifacts")
+	cmd.Flags().BoolVar(&opts.offline, "offline", false, "use cached artifacts without downloading")
 	return cmd
 }
 
 func runSyncWithOptions(ctx *appContext, opts syncCommandOptions) error {
+	if !opts.locked && (opts.cache || opts.offline) {
+		return newExitCodeError(shared.ExitConfigError, errors.New("--cache and --offline require --locked"))
+	}
 	if opts.locked {
 		if err := requireLocalLockConfig(ctx.configPath); err != nil {
 			return err
@@ -53,6 +60,8 @@ func runSyncWithOptions(ctx *appContext, opts syncCommandOptions) error {
 		Overwrite: opts.overwrite,
 		DryRun:    opts.dryRun || opts.check,
 		Locked:    opts.locked,
+		Cache:     opts.cache,
+		Offline:   opts.offline,
 		OnFile: func(progress manifest.SyncFileProgress) {
 			fmt.Println(formatSyncProgress(progress))
 		},
