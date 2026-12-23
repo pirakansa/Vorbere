@@ -1,27 +1,84 @@
-# This workflow builds and releases the tool on manual dispatch.
-# It reads VERSION and creates the vX.Y.Z tag automatically.
-
+# Run release tests and build archives before creating the tag.
 name: Release
 
 on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-
-  release:
+  test:
+    name: Release tests
     runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version-file: go.mod
+
+    - name: Run tests
+      run: go run ./cmd/vorbere --config vorbere.yaml run test
+
+  build:
+    name: Build ${{ matrix.platform }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux-amd64, linux-arm, linux-arm64, darwin-amd64, darwin-arm64, win-amd64]
+    env:
+      RELEASE_PLATFORM: ${{ matrix.platform }}
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version-file: go.mod
+
+    - name: Build release binary
+      run: go run ./cmd/vorbere --config vorbere.yaml run "$RELEASE_PLATFORM"
+
+    - name: Create release archive
+      run: tar --create --gzip --directory="bin/$RELEASE_PLATFORM" --file="vorbere_${RELEASE_PLATFORM}.tar.gz" .
+
+    - name: Upload release archive
+      uses: actions/upload-artifact@v4
+      with:
+        name: release-${{ matrix.platform }}
+        path: vorbere_${{ matrix.platform }}.tar.gz
+        if-no-files-found: error
+
+  publish:
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
     - uses: actions/checkout@v4
       with:
         fetch-depth: 0
 
-    - name: Set up Go
-      uses: actions/setup-go@v5
+    - name: Download release archives
+      uses: actions/download-artifact@v4
       with:
-        go-version: '^1.27.0'
+        pattern: release-*
+        path: dist
+        merge-multiple: true
+
+    - name: Verify release archives
+      shell: bash
+      run: |
+        for platform in linux-amd64 linux-arm linux-arm64 darwin-amd64 darwin-arm64 win-amd64; do
+          archive="dist/vorbere_${platform}.tar.gz"
+          if [[ ! -f "$archive" || ! -s "$archive" ]]; then
+            echo "Missing or empty release archive: $archive" >&2
+            exit 1
+          fi
+        done
 
     - name: Resolve version
       id: version
@@ -39,8 +96,9 @@ jobs:
 
     - name: Create and push release tag
       shell: bash
+      env:
+        TAG: ${{ steps.version.outputs.tag }}
       run: |
-        TAG="${{ steps.version.outputs.tag }}"
         if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
           echo "Tag already exists on origin: $TAG"
           exit 1
@@ -51,26 +109,12 @@ jobs:
         git tag -a "$TAG" -m "Release $TAG"
         git push origin "$TAG"
 
-    - name: Run tests
-      run: go run ./cmd/vorbere --config vorbere.yaml run test
-
-    - name: Build release binaries
-      run: go run ./cmd/vorbere --config vorbere.yaml run release-build
-
-    - name: Create release archives
-      run: go run ./cmd/vorbere --config vorbere.yaml run release-archives
-
     - name: Create GitHub Release
       uses: softprops/action-gh-release@v2
       with:
         tag_name: ${{ steps.version.outputs.tag }}
-        files: |
-          vorbere_linux-amd64.tar.gz
-          vorbere_linux-arm.tar.gz
-          vorbere_linux-arm64.tar.gz
-          vorbere_darwin-amd64.tar.gz
-          vorbere_darwin-arm64.tar.gz
-          vorbere_win-amd64.tar.gz
+        files: dist/vorbere_*.tar.gz
+        fail_on_unmatched_files: true
         generate_release_notes: true
         draft: false
         prerelease: false
